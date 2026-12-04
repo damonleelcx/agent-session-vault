@@ -14,7 +14,7 @@ func TestVersionFlag(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		exe += ".exe"
 	}
-	cmd := exec.Command("go", "build", "-o", exe, "-ldflags", "-X main.version=0.0.0-test", ".")
+	cmd := exec.Command("go", "build", "-o", exe, "-ldflags", "-X github.com/damonleelcx/agent-session-vault/internal/cli.version=0.0.0-test", ".")
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
 	out, err := cmd.CombinedOutput()
 	if err != nil {

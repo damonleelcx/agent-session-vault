@@ -2,6 +2,7 @@
 .gocache/
 build/
 *.exe
+live-archive/
 asv-linux-*
 asv-darwin-*
 asv-windows-*

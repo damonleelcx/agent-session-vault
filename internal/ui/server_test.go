@@ -27,7 +27,7 @@ func TestTokenAndHost(t *testing.T) {
 	req.Host = "127.0.0.1:9"
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "会话") {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Sessions") {
 		t.Fatalf("ok %d %s", rec.Code, rec.Body.String())
 	}
 	ln, err := Listen("127.0.0.1:0")
