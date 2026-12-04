@@ -40,10 +40,7 @@ func restrictToCurrentUser(path string) error {
 	if err != nil {
 		return fmt.Errorf("set dacl: %w", err)
 	}
-	sidText, err := sid.String()
-	if err != nil {
-		return err
-	}
+	sidText := sid.String()
 	out, err := exec.Command("icacls", path, "/inheritance:r", "/grant:r", "*"+sidText+":(OI)(CI)F").CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("icacls: %w: %s", err, out)
@@ -101,7 +98,7 @@ func OwnerOnly(path string) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		text, _ := got.String()
+		text := got.String()
 		seen = append(seen, text)
 		if !got.Equals(want) {
 			return false, fmt.Errorf("aces %v", seen)
