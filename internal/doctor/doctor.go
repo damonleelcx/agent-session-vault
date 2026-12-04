@@ -21,11 +21,13 @@ func Report(sources []Source, cleanupDays int) string {
 	}
 	if len(sources) == 0 {
 		b.WriteString("RED 没有来源\n")
+		b.WriteString(R3Table())
 		return b.String()
 	}
 	for _, s := range sources {
 		fmt.Fprintf(&b, "%s\t%s\t%s\t%s\t%s\n", s.Status, s.Tool, s.Version, s.Tier, s.Path)
 	}
+	b.WriteString(R3Table())
 	return b.String()
 }
 

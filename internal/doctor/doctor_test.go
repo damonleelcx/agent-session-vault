@@ -30,4 +30,7 @@ func TestHintDoesNotChangeSettings(t *testing.T) {
 	if !strings.Contains(report, "30") || !strings.Contains(report, "不会改") {
 		t.Fatalf("report %s", report)
 	}
+	if !strings.Contains(report, "R3\tcursor\t") {
+		t.Fatalf("missing R3 reason %s", report)
+	}
 }

@@ -24,7 +24,6 @@ import (
 	"github.com/damonleelcx/agent-session-vault/internal/reader/cursor"
 	"github.com/damonleelcx/agent-session-vault/internal/reconcile"
 	"github.com/damonleelcx/agent-session-vault/internal/restore"
-	"github.com/damonleelcx/agent-session-vault/internal/schedule"
 	"github.com/damonleelcx/agent-session-vault/internal/search"
 	"github.com/damonleelcx/agent-session-vault/internal/secret"
 	"github.com/damonleelcx/agent-session-vault/internal/ui"
@@ -33,7 +32,7 @@ import (
 // Run is the asv command line. args does not include the program name.
 func Run(args []string, getenv func(string) string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
-		fmt.Fprintf(stderr, "usage: asv init|scan|doctor|search|show|restore|ui|mcp|schedule|--version\n")
+		fmt.Fprintf(stderr, "usage: asv init|scan|doctor|search|show|restore|export|import|ui|mcp|schedule|--version\n")
 		return errUsage{}
 	}
 	switch args[0] {
@@ -41,10 +40,10 @@ func Run(args []string, getenv func(string) string, stdout, stderr io.Writer) er
 		fmt.Fprintln(stdout, versionText())
 		return nil
 	case "--help", "-h", "help":
-		fmt.Fprintf(stderr, "usage: asv init|scan|doctor|search|show|restore|ui|mcp|schedule|--version\n")
+		fmt.Fprintf(stderr, "usage: asv init|scan|doctor|search|show|restore|export|import|ui|mcp|schedule|--version\n")
 		return nil
 	case "init":
-		return cmdInit(getenv, stdout)
+		return cmdInit(getenv, args[1:], stdout)
 	case "scan":
 		return cmdScan(getenv, stdout, stderr)
 	case "doctor":
@@ -61,13 +60,19 @@ func Run(args []string, getenv func(string) string, stdout, stderr io.Writer) er
 		return cmdShow(getenv, args[1], has(args, "--raw"), stdout)
 	case "restore":
 		return cmdRestore(getenv, args[1:], stdout)
+	case "export":
+		return cmdExport(getenv, args[1:], stdout)
+	case "import":
+		return cmdImport(getenv, args[1:], stdout)
 	case "ui":
 		return cmdUI(getenv, flag(args, "--addr"), stdout)
 	case "mcp":
+		if len(args) > 1 && args[1] == "install" {
+			return cmdMCPInstall(args[2:], stdout)
+		}
 		return cmdMCP(getenv, os.Stdin, stdout)
 	case "schedule":
-		fmt.Fprintln(stdout, schedule.Render("windows", "asv"))
-		return nil
+		return cmdSchedule(args[1:], stdout)
 	default:
 		fmt.Fprintf(stderr, "unknown command %q\n", args[0])
 		return errUsage{}
@@ -100,7 +105,7 @@ func userHome(getenv func(string) string) string {
 	return getenv("USERPROFILE")
 }
 
-func cmdInit(getenv func(string) string, stdout io.Writer) error {
+func cmdInit(getenv func(string) string, args []string, stdout io.Writer) error {
 	l, err := layoutOf(getenv)
 	if err != nil {
 		return err
@@ -110,6 +115,16 @@ func cmdInit(getenv func(string) string, stdout io.Writer) error {
 	}
 	cfg := discover.ScanHome(userHome(getenv), getenv)
 	cfg.Roots = append(cfg.Roots, cursorRoot(getenv)...)
+	if machine := flag(append([]string{"init"}, args...), "--machine"); machine != "" {
+		cfg.MachineID = machine
+	}
+	if root := flag(append([]string{"init"}, args...), "--root"); root != "" {
+		tool, path, ok := strings.Cut(root, "=")
+		if !ok || tool == "" || path == "" {
+			return fmt.Errorf("root must be tool=path")
+		}
+		cfg.Roots = append(cfg.Roots, discover.Root{Tool: tool, Path: path, Label: "manual"})
+	}
 	cfg.Roots = dedupe(cfg.Roots)
 	if err := saveConfig(l.Config(), cfg); err != nil {
 		return err
@@ -424,6 +439,20 @@ func cmdShow(getenv func(string) string, id string, raw bool, stdout io.Writer) 
 }
 
 func cmdRestore(getenv func(string) string, args []string, stdout io.Writer) error {
+	if has(args, "--undo") {
+		id := flag(append([]string{"restore"}, args...), "--undo")
+		if id == "" && len(args) > 0 && args[0] != "--undo" {
+			id = args[0]
+		}
+		if id == "" {
+			return fmt.Errorf("usage: asv restore --undo <id>")
+		}
+		l, err := layoutOf(getenv)
+		if err != nil {
+			return err
+		}
+		return restore.Undo(filepath.Join(l.RestoreBackups(), "journal-"+id+".json"))
+	}
 	if len(args) == 0 {
 		return fmt.Errorf("usage: asv restore <id> --to <dir> [--apply] [--force]")
 	}
