@@ -2,6 +2,7 @@ package platform
 
 import (
 	"fmt"
+	"os/exec"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -38,6 +39,14 @@ func restrictToCurrentUser(path string) error {
 	)
 	if err != nil {
 		return fmt.Errorf("set dacl: %w", err)
+	}
+	sidText, err := sid.String()
+	if err != nil {
+		return err
+	}
+	out, err := exec.Command("icacls", path, "/inheritance:r", "/grant:r", "*"+sidText+":(OI)(CI)F").CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("icacls: %w: %s", err, out)
 	}
 	return nil
 }
@@ -79,22 +88,24 @@ func OwnerOnly(path string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if int(dacl.AceCount) != 1 {
-		return false, fmt.Errorf("ace count %d", dacl.AceCount)
+	if dacl.AceCount == 0 {
+		return false, fmt.Errorf("ace count 0")
 	}
-	var ace *windows.ACCESS_ALLOWED_ACE
-	if err := windows.GetAce(dacl, 0, &ace); err != nil {
-		return false, err
-	}
-	if ace.Header.AceType != windows.ACCESS_ALLOWED_ACE_TYPE {
-		return false, nil
-	}
-	got, err := (*windows.SID)(unsafe.Pointer(&ace.SidStart)).Copy()
-	if err != nil {
-		return false, err
-	}
-	if !got.Equals(want) {
-		return false, fmt.Errorf("sid mismatch")
+	var seen []string
+	for i := uint32(0); i < uint32(dacl.AceCount); i++ {
+		var ace *windows.ACCESS_ALLOWED_ACE
+		if err := windows.GetAce(dacl, i, &ace); err != nil {
+			return false, err
+		}
+		got, err := (*windows.SID)(unsafe.Pointer(&ace.SidStart)).Copy()
+		if err != nil {
+			return false, err
+		}
+		text, _ := got.String()
+		seen = append(seen, text)
+		if !got.Equals(want) {
+			return false, fmt.Errorf("aces %v", seen)
+		}
 	}
 	return true, nil
 }
