@@ -1,0 +1,7 @@
+.gotmp/
+.gocache/
+build/
+*.exe
+asv-linux-*
+asv-darwin-*
+asv-windows-*

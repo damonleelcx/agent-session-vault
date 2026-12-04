@@ -1,0 +1,3 @@
+# Session fixtures are bytes. Git must not rewrite newlines.
+testdata/** -text linguist-generated=false
+*.jsonl -text
