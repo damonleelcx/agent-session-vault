@@ -17,9 +17,10 @@ func restrictToCurrentUser(path string) error {
 		AccessMode:        windows.GRANT_ACCESS,
 		Inheritance:       windows.SUB_CONTAINERS_AND_OBJECTS_INHERIT,
 		Trustee: windows.TRUSTEE{
-			TrusteeForm:  windows.TRUSTEE_IS_SID,
-			TrusteeType:  windows.TRUSTEE_IS_USER,
-			TrusteeValue: windows.TrusteeValueFromSID(sid),
+			MultipleTrusteeOperation: windows.NO_MULTIPLE_TRUSTEE,
+			TrusteeForm:              windows.TRUSTEE_IS_SID,
+			TrusteeType:              windows.TRUSTEE_IS_USER,
+			TrusteeValue:             windows.TrusteeValueFromSID(sid),
 		},
 	}}
 	dacl, err := windows.ACLFromEntries(entries, nil)
@@ -47,7 +48,7 @@ func currentUserSID() (*windows.SID, error) {
 	if err != nil {
 		return nil, err
 	}
-	return tokenUser.User.Sid, nil
+	return tokenUser.User.Sid.Copy()
 }
 
 // OwnerOnly reports whether path is restricted to the current user.
@@ -65,7 +66,7 @@ func OwnerOnly(path string) (bool, error) {
 		return false, err
 	}
 	if control&windows.SE_DACL_PROTECTED == 0 {
-		return false, nil
+		return false, fmt.Errorf("dacl not protected, control=%#x", control)
 	}
 	dacl, _, err := sd.DACL()
 	if err != nil {
@@ -79,7 +80,7 @@ func OwnerOnly(path string) (bool, error) {
 		return false, err
 	}
 	if int(dacl.AceCount) != 1 {
-		return false, nil
+		return false, fmt.Errorf("ace count %d", dacl.AceCount)
 	}
 	var ace *windows.ACCESS_ALLOWED_ACE
 	if err := windows.GetAce(dacl, 0, &ace); err != nil {
@@ -92,5 +93,8 @@ func OwnerOnly(path string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return got.Equals(want), nil
+	if !got.Equals(want) {
+		return false, fmt.Errorf("sid mismatch")
+	}
+	return true, nil
 }

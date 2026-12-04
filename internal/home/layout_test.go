@@ -25,7 +25,7 @@ func TestEnsureLayoutPermissions(t *testing.T) {
 		}
 		ok, err := platform.OwnerOnly(dir)
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("%s: %v", dir, err)
 		}
 		if !ok {
 			t.Fatalf("%s is not restricted to the current user (goos=%s)", dir, runtime.GOOS)
