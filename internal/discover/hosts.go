@@ -8,7 +8,7 @@ type Host struct {
 }
 
 // Env is the view of a machine the discovery code is allowed to use.
-// GOOS is passed in so business code does not read runtime.GOOS.
+// The operating system is a field on Env, filled in by internal/platform.
 type Env struct {
 	GOOS      string
 	Home      string

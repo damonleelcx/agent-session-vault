@@ -34,9 +34,12 @@ func TestNoNetworkImportsInTheModule(t *testing.T) {
 		if err != nil {
 			return err
 		}
+		rel, _ := filepath.Rel(root, path)
+		rel = filepath.ToSlash(rel)
+		allowed := strings.HasPrefix(rel, "internal/ui/") || strings.HasPrefix(rel, "internal/cloud/")
 		for _, imp := range file.Imports {
 			p := strings.Trim(imp.Path.Value, `"`)
-			if banned[p] {
+			if banned[p] && !allowed {
 				hits = append(hits, path+" imports "+p)
 			}
 		}

@@ -17,8 +17,8 @@ func TestOpenMigratesAndChecksIntegrity(t *testing.T) {
 	if err := db.QueryRow(`SELECT COUNT(*) FROM schema_migrations`).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
-	if n != 1 {
-		t.Fatalf("migrations applied = %d, want 1", n)
+	if n != 2 {
+		t.Fatalf("migrations applied = %d, want 2", n)
 	}
 	tables := []string{"source", "session", "message", "part", "raw_segment", "secret_hit", "ingest_run", "reconcile", "restore", "fts_message"}
 	for _, table := range tables {
@@ -37,7 +37,7 @@ func TestOpenMigratesAndChecksIntegrity(t *testing.T) {
 	if err := db2.QueryRow(`SELECT COUNT(*) FROM schema_migrations`).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
-	if n != 1 {
+	if n != 2 {
 		t.Fatalf("second open reapplied migrations, count=%d", n)
 	}
 }
