@@ -1,27 +1,35 @@
-# agent-session-vault
+# asv
 
-Local archive for coding-agent sessions. One file, `asv`. It reads session stores, keeps the original bytes, and reconciles counts so a silent empty scan cannot look like success.
+One program that keeps a local copy of coding-agent sessions. It reads Claude Code, Codex, and Cursor on this machine, stores the original bytes, and says so when a scan found nothing.
 
-This repository is the implementation. The measurement notes for the first Windows pass are in [research](research/). macOS and a rollback Linux VM were not available on 2026-12-03, so those columns stay unmeasured.
+The archive lives in `~/.asv`. `asv` does not phone home.
+
+## Commands
+
+`asv init` creates the archive and records the Claude and Codex directories it can see.
+
+`asv scan` copies new session bytes into the archive and prints GREEN, AMBER, or RED for each directory. A scan that saw no sessions exits with an error instead of a green report.
+
+`asv doctor` lists each directory, its tool version, and whether it has sessions. If Claude Code has `cleanupPeriodDays` set, the report says so and does not change that setting.
+
+`asv search <words>` prints matching session ids.
+
+`asv show <id>` prints the stored turns. `asv show <id> --raw` prints the original bytes.
+
+`asv restore <id> --to <dir>` prints what a restore would add. `--apply` writes a handoff file. `--apply --force` also writes a new Claude Code or Codex session file under `<dir>`. Unknown tool versions do not get a native file unless you pass `--force`.
+
+`asv ui` serves a page on `127.0.0.1`. The printed URL carries a token. Other hosts are refused.
+
+`asv --version` prints the build version.
+
+## Archive
 
 ```
-go test ./...
-go build -ldflags "-X main.version=dev" -o asv.exe ./cmd/asv
-asv.exe --version
+~/.asv/
+├── vault.db
+├── blobs/
+├── restore-backups/
+└── config.toml
 ```
 
-On this Windows machine Smart App Control blocks unsigned test binaries, so the suite was run in the local `golang:1.25-bookworm` image:
-
-```
-docker run --rm -v ${PWD}:/src -w /src -e GOTOOLCHAIN=local golang:1.25-bookworm go test ./...
-```
-
-`asv --version` printed `0.0.0-e2e` in that image. Cross-builds for windows/amd64, darwin/arm64, and linux/arm64 completed there. The Windows exe was not executed on the host.
-
-Cross-compile (pure Go, `CGO_ENABLED=0`):
-
-```
-$env:CGO_ENABLED='0'; $env:GOOS='linux'; $env:GOARCH='amd64'; go build -o asv-linux-amd64 ./cmd/asv
-$env:GOOS='darwin'; $env:GOARCH='arm64'; go build -o asv-darwin-arm64 ./cmd/asv
-$env:GOOS='windows'; $env:GOARCH='amd64'; go build -o asv.exe ./cmd/asv
-```
+Set `ASV_HOME` to put the archive somewhere else.

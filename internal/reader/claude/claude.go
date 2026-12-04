@@ -70,6 +70,9 @@ func (Reader) Parse(raw []byte) (model.Session, error) {
 		if cwd, _ := row["cwd"].(string); cwd != "" && s.Project == "" {
 			s.Project = cwd
 		}
+		if ts, _ := row["timestamp"].(string); ts != "" && (s.Started == "" || ts > s.Started) {
+			s.Started = ts
+		}
 		switch row["type"] {
 		case "custom-title", "summary":
 			if title, _ := row["title"].(string); title != "" {

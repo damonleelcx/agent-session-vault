@@ -3,28 +3,17 @@ package main
 import (
 	"fmt"
 	"os"
+
+	"github.com/damonleelcx/agent-session-vault/internal/cli"
 )
 
-// version is set with -ldflags "-X main.version=...".
-var version = "dev"
-
 func main() {
-	if len(os.Args) < 2 {
-		usage()
-		os.Exit(2)
+	err := cli.Run(os.Args[1:], os.Getenv, os.Stdout, os.Stderr)
+	if err == nil {
+		return
 	}
-	switch os.Args[1] {
-	case "--version", "-version", "version":
-		fmt.Println(version)
-	case "--help", "-h", "help":
-		usage()
-	default:
-		fmt.Fprintf(os.Stderr, "unknown command %q\n", os.Args[1])
-		usage()
-		os.Exit(2)
+	if err.Error() != "usage" {
+		fmt.Fprintln(os.Stderr, err)
 	}
-}
-
-func usage() {
-	fmt.Fprintf(os.Stderr, "asv %s\nusage: asv --version\n", version)
+	os.Exit(2)
 }
