@@ -54,6 +54,23 @@ func Handler(token string, page []byte, db *sql.DB) http.Handler {
 		}
 		writeJSON(w, sessionDetail(db, r.URL.Query().Get("id")))
 	})
+	mux.HandleFunc("/api/restore", func(w http.ResponseWriter, r *http.Request) {
+		if !guard(w, r) {
+			return
+		}
+		id := r.URL.Query().Get("id")
+		text := ""
+		if db != nil && id != "" {
+			_ = db.QueryRow(`SELECT p.text FROM part p JOIN message m ON m.id = p.message_id JOIN session s ON s.id = m.session_id WHERE s.native_id = ? LIMIT 1`, id).Scan(&text)
+		}
+		writeJSON(w, map[string]any{
+			"dry_run": true,
+			"id":      id,
+			"tier":    "R3",
+			"file":    "handoff-" + id + ".md",
+			"bytes":   len(text),
+		})
+	})
 	return mux
 }
 
@@ -358,7 +375,11 @@ async function openSession(row) {
     const data = await fetchJSON("/api/session?token=" + token + "&id=" + encodeURIComponent(row.id));
     const head = '<p class="mark">' + esc(data.tool) + '</p><h2>' + esc(data.title) + '</h2><p class="project">' + esc(data.project) + '</p>';
     const turns = (data.turns || []).map(t => '<div class="turn ' + esc(t.role) + '"><span class="role">' + esc(t.role) + '</span>' + esc(t.text) + (t.cut ? '<div class="cut">Truncated for reading. asv show prints the rest.</div>' : '') + '</div>').join("");
-    detail.innerHTML = head + (turns || '<p class="empty">This session has no stored turns.</p>');
+    detail.innerHTML = head + '<p><button type="button" id="dry">Preview restore</button></p><pre id="dryout"></pre>' + (turns || '<p class="empty">This session has no stored turns.</p>');
+    document.getElementById("dry").addEventListener("click", async () => {
+      const plan = await fetchJSON("/api/restore?token=" + token + "&id=" + encodeURIComponent(row.id));
+      document.getElementById("dryout").textContent = plan.tier + " " + plan.file + " (" + plan.bytes + " bytes, dry-run)";
+    });
   } catch (err) {
     detail.innerHTML = '<p class="empty">' + esc(err.message) + '</p>';
   }

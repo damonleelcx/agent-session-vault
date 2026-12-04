@@ -15,6 +15,7 @@ import (
 var ErrVersionGate = errors.New("version is not in the verified set")
 var ErrSecret = errors.New("secret hit blocks restore")
 var ErrBusy = errors.New("target process is running")
+var ErrContinued = errors.New("target file changed after restore")
 
 // Gate is the set of tool versions that passed a round trip.
 // Production starts empty: an unknown version falls through to R3.
@@ -44,6 +45,7 @@ type Journal struct {
 	Pending bool
 	Backup  map[string]string // rel -> absolute backup path
 	Created []string
+	Written map[string]string // rel -> sha256 of the bytes we wrote
 	Target  string
 }
 
@@ -78,7 +80,11 @@ func (e Engine) Apply(target string, plan Plan, journalPath string) error {
 	if plan.Tier == "R3" {
 		return writeFiles(target, plan.Files)
 	}
-	j := Journal{ID: filepath.Base(journalPath), Pending: true, Target: target, Backup: map[string]string{}}
+	j := Journal{ID: filepath.Base(journalPath), Pending: true, Target: target, Backup: map[string]string{}, Written: map[string]string{}}
+	for _, file := range plan.Files {
+		sum := sha256.Sum256(file.Body)
+		j.Written[file.Rel] = hex.EncodeToString(sum[:])
+	}
 	backupDir := journalPath + ".bak"
 	if err := os.MkdirAll(backupDir, 0o700); err != nil {
 		return err
@@ -165,8 +171,17 @@ func Undo(path string) error {
 }
 
 func undoJournal(j Journal) error {
+	continued := false
 	for _, rel := range j.Created {
-		_ = os.Remove(filepath.Join(j.Target, filepath.FromSlash(rel)))
+		dst := filepath.Join(j.Target, filepath.FromSlash(rel))
+		if want := j.Written[rel]; want != "" {
+			got, err := HashFile(dst)
+			if err == nil && got != want {
+				continued = true
+				continue
+			}
+		}
+		_ = os.Remove(dst)
 	}
 	for rel, backup := range j.Backup {
 		body, err := os.ReadFile(backup)
@@ -177,6 +192,9 @@ func undoJournal(j Journal) error {
 		if err := os.WriteFile(dst, body, 0o600); err != nil {
 			return err
 		}
+	}
+	if continued {
+		return ErrContinued
 	}
 	return nil
 }
@@ -191,18 +209,43 @@ func HashFile(path string) (string, error) {
 	return hex.EncodeToString(sum[:]), nil
 }
 
-// Handoff is the R3 body: metadata, touched paths, last messages, no model summary.
+// Handoff is the R3 body: metadata, touched paths, commands, last messages.
+// Thinking is omitted. There is no model summary.
 func Handoff(s model.Session, n int) string {
 	var b []byte
-	b = append(b, "# handoff "+s.NativeID+"\n\n"...)
-	b = append(b, "project: "+s.Project+"\n\n"...)
+	b = append(b, "# handoff "+s.NativeID+"\n\nproject: "+s.Project+"\n\n## files\n"...)
+	for _, m := range s.Messages {
+		for _, p := range m.Parts {
+			if p.Kind == "file_ref" && p.Text != "" {
+				b = append(b, p.Text...)
+				b = append(b, '\n')
+			}
+		}
+	}
+	b = append(b, "\n## commands\n"...)
+	for _, m := range s.Messages {
+		for _, p := range m.Parts {
+			if p.Kind != "tool_call" && p.Kind != "tool_result" {
+				continue
+			}
+			b = append(b, p.Tool...)
+			b = append(b, ' ')
+			b = append(b, p.Text...)
+			if p.JSON != "" {
+				b = append(b, " exit "...)
+				b = append(b, p.JSON...)
+			}
+			b = append(b, '\n')
+		}
+	}
+	b = append(b, "\n## turns\n"...)
 	msgs := s.Messages
 	if n > 0 && len(msgs) > n {
 		msgs = msgs[len(msgs)-n:]
 	}
 	for _, m := range msgs {
 		for _, p := range m.Parts {
-			if p.Kind == "thinking" {
+			if p.Kind == "thinking" || p.Kind == "file_ref" {
 				continue
 			}
 			b = append(b, m.Role...)

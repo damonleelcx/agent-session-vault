@@ -23,6 +23,23 @@ func Insert(db *sql.DB, sourceID string, s model.Session) error {
 
 // Save writes one parsed session and its searchable text.
 func Save(db *sql.DB, sourceID, tool, root, tier string, s model.Session, blobHash string) error {
+	return persist(db, sourceID, tool, root, tier, "local", "collected", s, blobHash)
+}
+
+// ImportSession stores a bundle session under its source machine.
+// A second import of the same native id and machine is a no-op.
+func ImportSession(db *sql.DB, machine, tool string, s model.Session) (bool, error) {
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM session s JOIN source src ON src.id = s.source_id WHERE src.machine_id = ? AND s.native_id = ?`, machine, s.NativeID).Scan(&n); err != nil {
+		return false, err
+	}
+	if n > 0 {
+		return false, nil
+	}
+	return true, persist(db, "import|"+machine+"|"+tool, tool, "import", "R3", machine, "imported", s, "")
+}
+
+func persist(db *sql.DB, sourceID, tool, root, tier, machine, origin string, s model.Session, blobHash string) error {
 	tx, err := db.Begin()
 	if err != nil {
 		return err
@@ -33,24 +50,24 @@ func Save(db *sql.DB, sourceID, tool, root, tier string, s model.Session, blobHa
 		status = "ok"
 	}
 	if _, err := tx.Exec(`INSERT INTO source(id, tool, install_root, machine_id, reader, version_fingerprint, tier)
-		VALUES(?, ?, ?, 'local', ?, ?, ?)
+		VALUES(?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 		  tool=excluded.tool,
 		  install_root=excluded.install_root,
 		  version_fingerprint=excluded.version_fingerprint,
 		  tier=excluded.tier`,
-		sourceID, tool, root, tool, s.Version, tier); err != nil {
+		sourceID, tool, root, machine, tool, s.Version, tier); err != nil {
 		return err
 	}
 	sid := sourceID + ":" + s.NativeID
 	if _, err := tx.Exec(`INSERT INTO session(id, source_id, native_id, project_path, title, parse_status, origin, model, started_at)
-		VALUES(?, ?, ?, ?, ?, ?, 'collected', ?, NULLIF(?, ''))
+		VALUES(?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''))
 		ON CONFLICT(source_id, native_id) DO UPDATE SET
 		  title=CASE WHEN excluded.title != '' THEN excluded.title ELSE session.title END,
 		  parse_status=excluded.parse_status,
 		  project_path=excluded.project_path,
 		  started_at=COALESCE(NULLIF(excluded.started_at, ''), session.started_at)`,
-		sid, sourceID, s.NativeID, s.Project, s.Title, status, s.Model, s.Started); err != nil {
+		sid, sourceID, s.NativeID, s.Project, s.Title, status, origin, s.Model, s.Started); err != nil {
 		return err
 	}
 	rows, err := tx.Query(`SELECT p.text FROM part p JOIN message m ON m.id = p.message_id WHERE m.session_id = ?`, sid)
